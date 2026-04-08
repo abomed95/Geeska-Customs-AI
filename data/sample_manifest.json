@@ -1,0 +1,20 @@
+{
+  "manifest_id": "DJ-PORT-2026-0001",
+  "operator": "Port Community Demo",
+  "origin": "Corridor Addis Abeba - Djibouti",
+  "destination": "Terminal conteneurs Djibouti",
+  "expected_items": [
+    {
+      "label": "truck",
+      "expected_quantity": 1
+    },
+    {
+      "label": "person",
+      "expected_quantity": 2
+    },
+    {
+      "label": "box",
+      "expected_quantity": 4
+    }
+  ]
+}
