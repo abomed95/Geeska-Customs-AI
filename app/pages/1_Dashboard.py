@@ -41,6 +41,113 @@ def _load_manifest() -> dict[str, Any] | None:
     return json.loads(SAMPLE_MANIFEST_PATH.read_text(encoding="utf-8"))
 
 
+def _normalize_label(label: str) -> str:
+    aliases = {
+        "camion": "truck",
+        "personne": "person",
+        "telephone": "cell phone",
+        "portable": "cell phone",
+        "bouteille": "bottle",
+    }
+    cleaned = str(label).strip().lower()
+    return aliases.get(cleaned, cleaned)
+
+
+def _load_manifest_from_file(uploaded_manifest: Any) -> dict[str, Any]:
+    """Parse a user manifest from CSV or JSON."""
+    suffix = Path(uploaded_manifest.name).suffix.lower()
+    if suffix == ".json":
+        return json.loads(uploaded_manifest.getvalue().decode("utf-8"))
+
+    if suffix == ".csv":
+        dataframe = pd.read_csv(uploaded_manifest)
+        required_columns = {"label", "expected_quantity"}
+        missing_columns = required_columns.difference(dataframe.columns)
+        if missing_columns:
+            raise ValueError(
+                "Le CSV manifeste doit contenir les colonnes 'label' et 'expected_quantity'."
+            )
+        return {
+            "manifest_id": f"IMPORT-{Path(uploaded_manifest.name).stem}",
+            "operator": "Import utilisateur",
+            "origin": "Non renseignee",
+            "destination": "Non renseignee",
+            "expected_items": [
+                {
+                    "label": str(row["label"]),
+                    "expected_quantity": int(row["expected_quantity"]),
+                }
+                for _, row in dataframe.iterrows()
+            ],
+        }
+
+    raise ValueError("Format de manifeste non supporte. Utilisez un fichier CSV ou JSON.")
+
+
+def _analyze_manifest_compatibility(
+    manifest: dict[str, Any] | None,
+    supported_labels: set[str],
+) -> dict[str, list[str]]:
+    """Evaluate whether the manifest labels can realistically be handled by the model."""
+    if not manifest:
+        return {"supported": [], "unsupported": []}
+
+    supported: list[str] = []
+    unsupported: list[str] = []
+    for item in manifest.get("expected_items", []):
+        normalized = _normalize_label(item.get("label", ""))
+        if normalized in supported_labels:
+            supported.append(str(item.get("label", "")))
+        else:
+            unsupported.append(str(item.get("label", "")))
+    return {"supported": supported, "unsupported": unsupported}
+
+
+def _render_manifest_panel(
+    manifest: dict[str, Any] | None,
+    compatibility: dict[str, list[str]],
+) -> None:
+    """Render a stable manifest preview without relying on heavy JSON widgets."""
+    st.markdown("### Manifeste & regles")
+    if not manifest:
+        st.warning("Aucun manifeste de demonstration disponible dans le projet.")
+        return
+
+    top_level_rows = [
+        {"Champ": "Reference", "Valeur": manifest.get("manifest_id", "-")},
+        {"Champ": "Operateur", "Valeur": manifest.get("operator", "-")},
+        {"Champ": "Origine", "Valeur": manifest.get("origin", "-")},
+        {"Champ": "Destination", "Valeur": manifest.get("destination", "-")},
+    ]
+    st.dataframe(pd.DataFrame(top_level_rows), use_container_width=True, hide_index=True)
+
+    expected_items = manifest.get("expected_items", [])
+    if expected_items:
+        normalized_items = [
+            {
+                "Article": item.get("label", "-"),
+                "Etiquette IA": _normalize_label(item.get("label", "-")),
+                "Quantite attendue": item.get("expected_quantity", 0),
+            }
+            for item in expected_items
+        ]
+        st.markdown("**Articles declares**")
+        st.dataframe(pd.DataFrame(normalized_items), use_container_width=True, hide_index=True)
+    else:
+        st.info("Le manifeste ne contient aucun article declare.")
+
+    if compatibility["unsupported"]:
+        st.warning(
+            "Articles non pris en charge par le modele YOLO generique: "
+            + ", ".join(compatibility["unsupported"])
+        )
+    if compatibility["supported"]:
+        st.caption(
+            "Articles compatibles avec le modele actuel: "
+            + ", ".join(compatibility["supported"])
+        )
+
+
 def _store_analysis(
     image_name: str,
     image_path: str,
@@ -91,40 +198,66 @@ def main() -> None:
         st.session_state.analysis_payload = None
     if "latest_reports" not in st.session_state:
         st.session_state.latest_reports = None
-
     manifest = _load_manifest()
 
     with st.sidebar:
         st.markdown("### Parametres IA")
         model_path = st.text_input("Modele YOLO", value=DEFAULT_MODEL_PATH)
+        confidence_threshold = st.slider(
+            "Seuil de confiance",
+            min_value=0.10,
+            max_value=0.90,
+            value=0.40,
+            step=0.05,
+            help="Les detections sous ce seuil sont ignorees dans le resume et l'audit.",
+        )
+        iou_threshold = st.slider(
+            "Seuil IoU",
+            min_value=0.10,
+            max_value=0.90,
+            value=0.45,
+            step=0.05,
+        )
         run_audit = st.toggle("Activer l'audit douanier", value=manifest is not None)
         if manifest:
             st.caption(f"Manifeste de reference charge: {manifest.get('manifest_id', 'N/A')}")
         elif run_audit:
             st.warning("Le manifeste de demonstration est introuvable.")
+        st.caption(
+            "Le modele YOLO par defaut est generique. Pour des marchandises douanieres "
+            "specifiques, un modele entraine metier sera necessaire."
+        )
 
-    source_tab, manifest_tab = st.tabs(["Image d'inspection", "Manifeste & regles"])
+    detector = get_detector(model_path)
+    supported_labels = {label.lower() for label in detector.get_supported_classes()}
 
     selected_image = None
     selected_name = ""
     image_path: Path | None = None
+    source_mode = st.radio(
+        "Source de l'image",
+        options=["Fichier image", "Camera"],
+        horizontal=True,
+        key="image_source_mode",
+    )
 
-    with source_tab:
-        upload_col, camera_col = st.columns(2)
-        with upload_col:
+    input_col, manifest_col = st.columns([1.1, 0.9])
+    with input_col:
+        st.markdown("### Image d'inspection")
+        if source_mode == "Fichier image":
             uploaded_file = st.file_uploader(
                 "Importer une image",
                 type=["jpg", "jpeg", "png"],
                 accept_multiple_files=False,
+                key="inspection_upload",
             )
             if uploaded_file is not None:
                 selected_image = Image.open(uploaded_file)
                 selected_name = uploaded_file.name
                 image_path = save_uploaded_file(uploaded_file, uploaded_file.name)
-
-        with camera_col:
-            camera_file = st.camera_input("Prendre une photo")
-            if camera_file is not None and uploaded_file is None:
+        else:
+            camera_file = st.camera_input("Prendre une photo", key="inspection_camera")
+            if camera_file is not None:
                 selected_image = Image.open(camera_file)
                 selected_name = "capture_camera.jpg"
                 image_path = save_camera_image(selected_image)
@@ -132,20 +265,46 @@ def main() -> None:
         if selected_image is None:
             st.info("Aucune image selectionnee. Importez un fichier ou utilisez la camera.")
 
-    with manifest_tab:
-        if manifest:
-            st.json(manifest)
-        else:
-            st.warning("Aucun manifeste de demonstration disponible dans le projet.")
+    with manifest_col:
+        uploaded_manifest = st.file_uploader(
+            "Importer un manifeste CSV ou JSON",
+            type=["csv", "json"],
+            accept_multiple_files=False,
+            key="manifest_upload",
+        )
+        manifest_error = None
+        manifest = None
+        try:
+            manifest = (
+                _load_manifest_from_file(uploaded_manifest)
+                if uploaded_manifest is not None
+                else _load_manifest()
+            )
+        except Exception as exc:
+            manifest_error = str(exc)
+
+        compatibility = _analyze_manifest_compatibility(manifest, supported_labels)
+        if manifest_error:
+            st.error(f"Manifeste invalide: {manifest_error}")
+        _render_manifest_panel(manifest, compatibility)
 
     action_disabled = selected_image is None
     if st.button("Lancer l'analyse IA", type="primary", disabled=action_disabled):
         try:
             with st.spinner("Analyse en cours..."):
-                detector = get_detector(model_path)
-                analysis_payload = detector.predict(selected_image)
+                analysis_payload = detector.predict(
+                    selected_image,
+                    confidence_threshold=confidence_threshold,
+                    iou_threshold=iou_threshold,
+                )
                 audit_results = None
-                if run_audit and manifest:
+                if (
+                    run_audit
+                    and manifest
+                    and compatibility["supported"]
+                    and analysis_payload["summary"].get("quality_flag") != "LOW_CONFIDENCE_ONLY"
+                    and analysis_payload["summary"].get("quality_flag") != "NO_DETECTION"
+                ):
                     audit_results = compare_manifest_to_detection(manifest, analysis_payload["summary"])
 
                 st.session_state.analysis_payload = {
@@ -174,6 +333,33 @@ def main() -> None:
 
     summary = payload["summary"]
     audit_results = payload["audit_results"]
+
+    if summary.get("quality_flag") == "LOW_CONFIDENCE_ONLY":
+        st.warning(
+            "Aucune detection fiable n'a ete retenue. Le modele a produit uniquement "
+            "des predictions sous le seuil de confiance choisi."
+        )
+        if audit_results is None:
+            st.info(
+                "L'audit automatique a ete suspendu pour cette image, car l'IA n'est pas assez fiable "
+                "sur ce resultat. Une revue humaine ou un modele metier est recommandee."
+            )
+    elif summary.get("quality_flag") == "REVIEW_REQUIRED":
+        st.warning(
+            "Les detections retenues restent peu fiables. Une verification humaine est recommandee."
+        )
+    elif summary.get("quality_flag") == "NO_DETECTION":
+        st.info("Aucun objet n'a ete detecte avec le seuil actuel.")
+        if run_audit and manifest:
+            if compatibility["unsupported"] and not compatibility["supported"]:
+                st.info(
+                    "L'audit automatique est suspendu: le manifeste courant contient des articles "
+                    "que le modele YOLO generique ne sait pas reconnaitre."
+                )
+            else:
+                st.info(
+                    "L'audit automatique est suspendu tant qu'aucune detection fiable n'est obtenue."
+                )
 
     kpi1, kpi2, kpi3, kpi4 = st.columns(4)
     with kpi1:
@@ -206,6 +392,11 @@ def main() -> None:
             st.info("Aucun detail disponible.")
         else:
             st.dataframe(detection_df, use_container_width=True, hide_index=True)
+
+    filtered_out = summary.get("filtered_out_detections", [])
+    if filtered_out:
+        with st.expander("Detections ignorees car confiance insuffisante", expanded=False):
+            st.dataframe(pd.DataFrame(filtered_out), use_container_width=True, hide_index=True)
 
     if audit_results:
         st.markdown("### Audit douanier")

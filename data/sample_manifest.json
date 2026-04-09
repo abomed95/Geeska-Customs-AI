@@ -5,16 +5,16 @@
   "destination": "Terminal conteneurs Djibouti",
   "expected_items": [
     {
-      "label": "truck",
+      "label": "cell phone",
+      "expected_quantity": 2
+    },
+    {
+      "label": "bottle",
       "expected_quantity": 1
     },
     {
       "label": "person",
-      "expected_quantity": 2
-    },
-    {
-      "label": "box",
-      "expected_quantity": 4
+      "expected_quantity": 1
     }
   ]
 }
