@@ -32,3 +32,25 @@ def ensure_runtime_dirs() -> None:
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def resolve_model_path(model_path: str) -> str:
+    """Resolve a model name or path against the local workspace when possible."""
+    requested_path = Path(model_path)
+    candidate_paths = []
+
+    if requested_path.is_absolute():
+        candidate_paths.append(requested_path)
+    else:
+        candidate_paths.extend(
+            [
+                ROOT_DIR / requested_path,
+                MODELS_DIR / requested_path.name,
+            ]
+        )
+
+    for candidate in candidate_paths:
+        if candidate.exists():
+            return str(candidate)
+
+    return model_path

@@ -19,7 +19,13 @@ from app.services.audit_service import compare_manifest_to_detection
 from app.services.db_service import init_db, save_inspection, update_report_paths
 from app.services.detector import CustomDetector
 from app.services.report_gen import generate_excel_report, generate_pdf_report
-from app.utils.config import APP_NAME, DEFAULT_MODEL_PATH, SAMPLE_MANIFEST_PATH, ensure_runtime_dirs
+from app.utils.config import (
+    APP_NAME,
+    DEFAULT_MODEL_PATH,
+    SAMPLE_MANIFEST_PATH,
+    ensure_runtime_dirs,
+    resolve_model_path,
+)
 from app.utils.image_helpers import bgr_to_rgb, save_camera_image, save_uploaded_file
 from app.utils.ui_helpers import configure_page, hero, kpi_card, render_sidebar, status_badge
 
@@ -203,6 +209,7 @@ def main() -> None:
     with st.sidebar:
         st.markdown("### Parametres IA")
         model_path = st.text_input("Modele YOLO", value=DEFAULT_MODEL_PATH)
+        resolved_model_path = resolve_model_path(model_path)
         confidence_threshold = st.slider(
             "Seuil de confiance",
             min_value=0.10,
@@ -227,6 +234,7 @@ def main() -> None:
             "Le modele YOLO par defaut est generique. Pour des marchandises douanieres "
             "specifiques, un modele entraine metier sera necessaire."
         )
+        st.caption(f"Modele resolu: {resolved_model_path}")
 
     detector = get_detector(model_path)
     supported_labels = {label.lower() for label in detector.get_supported_classes()}

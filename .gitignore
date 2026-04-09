@@ -198,6 +198,8 @@ cython_debug/
 data/geeska_customs.db
 data/reports/
 data/uploads/
+models/*.pt
+yolov8*.pt
 
 # Cursor
 #  Cursor is an AI-powered code editor. `.cursorignore` specifies files/directories to

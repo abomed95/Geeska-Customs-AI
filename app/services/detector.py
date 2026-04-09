@@ -10,6 +10,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from app.utils.config import resolve_model_path
+
 DEFAULT_COCO_CLASS_NAMES = [
     "person",
     "bicycle",
@@ -128,9 +130,7 @@ class CustomDetector:
         try:
             from ultralytics import YOLO
 
-            chosen_path = self.model_path
-            if Path(self.model_path).suffix and Path(self.model_path).exists():
-                chosen_path = str(Path(self.model_path))
+            chosen_path = resolve_model_path(self.model_path)
             self.model = YOLO(chosen_path)
         except Exception as exc:
             raise RuntimeError(
