@@ -18,6 +18,11 @@ if str(ROOT_DIR) not in sys.path:
 from app.services.audit_service import compare_manifest_to_detection
 from app.services.db_service import init_db, save_inspection, update_report_paths
 from app.services.detector import CustomDetector
+from app.services.model_eval_service import (
+    analyze_manifest_compatibility,
+    build_manifest_table,
+    load_manifest_data,
+)
 from app.services.report_gen import generate_excel_report, generate_pdf_report
 from app.utils.config import (
     APP_NAME,
@@ -46,69 +51,6 @@ def _load_manifest() -> dict[str, Any] | None:
         return None
     return json.loads(SAMPLE_MANIFEST_PATH.read_text(encoding="utf-8"))
 
-
-def _normalize_label(label: str) -> str:
-    aliases = {
-        "camion": "truck",
-        "personne": "person",
-        "telephone": "cell phone",
-        "portable": "cell phone",
-        "bouteille": "bottle",
-    }
-    cleaned = str(label).strip().lower()
-    return aliases.get(cleaned, cleaned)
-
-
-def _load_manifest_from_file(uploaded_manifest: Any) -> dict[str, Any]:
-    """Parse a user manifest from CSV or JSON."""
-    suffix = Path(uploaded_manifest.name).suffix.lower()
-    if suffix == ".json":
-        return json.loads(uploaded_manifest.getvalue().decode("utf-8"))
-
-    if suffix == ".csv":
-        dataframe = pd.read_csv(uploaded_manifest)
-        required_columns = {"label", "expected_quantity"}
-        missing_columns = required_columns.difference(dataframe.columns)
-        if missing_columns:
-            raise ValueError(
-                "Le CSV manifeste doit contenir les colonnes 'label' et 'expected_quantity'."
-            )
-        return {
-            "manifest_id": f"IMPORT-{Path(uploaded_manifest.name).stem}",
-            "operator": "Import utilisateur",
-            "origin": "Non renseignee",
-            "destination": "Non renseignee",
-            "expected_items": [
-                {
-                    "label": str(row["label"]),
-                    "expected_quantity": int(row["expected_quantity"]),
-                }
-                for _, row in dataframe.iterrows()
-            ],
-        }
-
-    raise ValueError("Format de manifeste non supporte. Utilisez un fichier CSV ou JSON.")
-
-
-def _analyze_manifest_compatibility(
-    manifest: dict[str, Any] | None,
-    supported_labels: set[str],
-) -> dict[str, list[str]]:
-    """Evaluate whether the manifest labels can realistically be handled by the model."""
-    if not manifest:
-        return {"supported": [], "unsupported": []}
-
-    supported: list[str] = []
-    unsupported: list[str] = []
-    for item in manifest.get("expected_items", []):
-        normalized = _normalize_label(item.get("label", ""))
-        if normalized in supported_labels:
-            supported.append(str(item.get("label", "")))
-        else:
-            unsupported.append(str(item.get("label", "")))
-    return {"supported": supported, "unsupported": unsupported}
-
-
 def _render_manifest_panel(
     manifest: dict[str, Any] | None,
     compatibility: dict[str, list[str]],
@@ -127,18 +69,10 @@ def _render_manifest_panel(
     ]
     st.dataframe(pd.DataFrame(top_level_rows), use_container_width=True, hide_index=True)
 
-    expected_items = manifest.get("expected_items", [])
-    if expected_items:
-        normalized_items = [
-            {
-                "Article": item.get("label", "-"),
-                "Etiquette IA": _normalize_label(item.get("label", "-")),
-                "Quantite attendue": item.get("expected_quantity", 0),
-            }
-            for item in expected_items
-        ]
+    manifest_table = build_manifest_table(manifest)
+    if not manifest_table.empty:
         st.markdown("**Articles declares**")
-        st.dataframe(pd.DataFrame(normalized_items), use_container_width=True, hide_index=True)
+        st.dataframe(manifest_table, use_container_width=True, hide_index=True)
     else:
         st.info("Le manifeste ne contient aucun article declare.")
 
@@ -284,14 +218,14 @@ def main() -> None:
         manifest = None
         try:
             manifest = (
-                _load_manifest_from_file(uploaded_manifest)
+                load_manifest_data(uploaded_manifest, SAMPLE_MANIFEST_PATH)
                 if uploaded_manifest is not None
                 else _load_manifest()
             )
         except Exception as exc:
             manifest_error = str(exc)
 
-        compatibility = _analyze_manifest_compatibility(manifest, supported_labels)
+        compatibility = analyze_manifest_compatibility(manifest, supported_labels)
         if manifest_error:
             st.error(f"Manifeste invalide: {manifest_error}")
         _render_manifest_panel(manifest, compatibility)
