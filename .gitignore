@@ -49,6 +49,7 @@ coverage.xml
 *.py.cover
 .hypothesis/
 .pytest_cache/
+.pytest_tmp/
 cover/
 
 # Translations
@@ -198,8 +199,12 @@ cython_debug/
 data/geeska_customs.db
 data/reports/
 data/uploads/
+data/test_output/
 models/*.pt
 yolov8*.pt
+streamlit.out.log
+streamlit.err.log
+tmp*/
 
 # Cursor
 #  Cursor is an AI-powered code editor. `.cursorignore` specifies files/directories to

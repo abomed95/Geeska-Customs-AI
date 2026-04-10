@@ -36,8 +36,46 @@ L'application combine vision par ordinateur, audit douanier et generation de rap
 
 ## Installation
 
+### Environnement recommande sur cette machine
+
+Le projet est maintenant valide localement avec l'environnement Conda suivant:
+
+- `C:\gcai-py312`
+
+Cet environnement contient:
+
+- Python 3.12
+- PyTorch CPU stable
+- Ultralytics
+- Streamlit
+- les dependances de test et de reporting
+
+### Option 1: utiliser l'environnement deja prepare
+
+```powershell
+conda activate C:\gcai-py312
+```
+
+ou directement sans activation:
+
+```powershell
+C:\gcai-py312\python.exe -m pytest tests -p no:cacheprovider
+C:\gcai-py312\Scripts\streamlit.exe run app/main.py
+```
+
+### Option 2: scripts fournis
+
+Depuis la racine du projet:
+
+```powershell
+.\run_tests.ps1
+.\run_app.ps1
+```
+
+### Option 3: installation manuelle classique
+
 1. Cloner le depot.
-2. Creer un environnement virtuel Python 3.11+.
+2. Creer un environnement Python compatible.
 3. Installer les dependances:
 
 ```bash
@@ -48,14 +86,14 @@ pip install -r requirements.txt
 
 ## Lancement
 
-```bash
-streamlit run app/main.py
+```powershell
+.\run_app.ps1
 ```
 
 ## Tests
 
-```bash
-pytest
+```powershell
+.\run_tests.ps1
 ```
 
 ## Structure du projet
@@ -105,3 +143,10 @@ geeska-customs-ai/
 - La logique metier est separee de la couche Streamlit
 - Les services sont reutilisables dans une future API FastAPI
 - SQLite sert de socle local pour la demonstration et peut etre remplace par PostgreSQL
+
+## Notes runtime
+
+- L'environnement `C:\gcai-py312` est la reference locale stable pour Windows sur cette machine
+- Les tests passent avec `11 passed`
+- Le lancement Streamlit est valide avec cet environnement
+- Les poids YOLO locaux doivent rester hors Git et etre stockes dans `models/`
