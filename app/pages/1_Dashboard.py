@@ -9,7 +9,6 @@ from typing import Any
 
 import pandas as pd
 import streamlit as st
-from PIL import Image
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -31,7 +30,12 @@ from app.utils.config import (
     ensure_runtime_dirs,
     resolve_model_path,
 )
-from app.utils.image_helpers import bgr_to_rgb, save_camera_image, save_uploaded_file
+from app.utils.image_helpers import (
+    bgr_to_rgb,
+    load_uploaded_image,
+    save_camera_image,
+    save_uploaded_file,
+)
 from app.utils.ui_helpers import configure_page, hero, kpi_card, render_sidebar, status_badge
 
 
@@ -194,15 +198,21 @@ def main() -> None:
                 key="inspection_upload",
             )
             if uploaded_file is not None:
-                selected_image = Image.open(uploaded_file)
-                selected_name = uploaded_file.name
-                image_path = save_uploaded_file(uploaded_file, uploaded_file.name)
+                try:
+                    selected_image = load_uploaded_image(uploaded_file)
+                    selected_name = uploaded_file.name
+                    image_path = save_uploaded_file(uploaded_file, uploaded_file.name)
+                except ValueError as exc:
+                    st.error(f"Image invalide: {exc}")
         else:
             camera_file = st.camera_input("Prendre une photo", key="inspection_camera")
             if camera_file is not None:
-                selected_image = Image.open(camera_file)
-                selected_name = "capture_camera.jpg"
-                image_path = save_camera_image(selected_image)
+                try:
+                    selected_image = load_uploaded_image(camera_file)
+                    selected_name = "capture_camera.jpg"
+                    image_path = save_camera_image(selected_image)
+                except ValueError as exc:
+                    st.error(f"Capture invalide: {exc}")
 
         if selected_image is None:
             st.info("Aucune image selectionnee. Importez un fichier ou utilisez la camera.")
