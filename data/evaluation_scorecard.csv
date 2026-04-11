@@ -1,0 +1,11 @@
+test_id,image_name,scenario,search_keywords,expected_objects,detected_objects,counting_accuracy,audit_relevance,average_confidence,quality_flag,status,result,comments
+T01,test_01_truck_yard.jpg,Camion isole,"truck logistics yard daylight",1 truck,,,,,,,,
+T02,test_02_two_people.jpg,Deux personnes visibles,"two warehouse workers standing",2 person,,,,,,,,
+T03,test_03_bottles_table.jpg,Bouteilles bien visibles,"water bottles on table",2 bottle,,,,,,,,
+T04,test_04_phone_hand.jpg,Telephone tenu en main,"person holding cell phone close up",1 cell phone 1 person,,,,,,,,
+T05,test_05_boxes_simple.jpg,Cartons simples separes,"cardboard boxes isolated warehouse",4 box,,,,,,,,
+T06,test_06_truck_people.jpg,Camion et personnes,"truck loading workers logistics",1 truck 2 person,,,,,,,,
+T07,test_07_pallet_boxes.jpg,Palette avec cartons,"pallet wrapped boxes warehouse",4 box,,,,,,,,
+T08,test_08_warehouse_mixed.jpg,Scene mixte entrepot,"warehouse boxes people forklift",2 person 4 box,,,,,,,,
+T09,test_09_low_light_boxes.jpg,Faible lumiere,"low light warehouse boxes",4 box,,,,,,,,
+T10,test_10_occluded_cargo.jpg,Objets partiellement caches,"occluded cargo boxes port",4 box 1 person,,,,,,,,

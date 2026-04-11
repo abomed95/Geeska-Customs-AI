@@ -36,7 +36,16 @@ from app.utils.image_helpers import (
     save_camera_image,
     save_uploaded_file,
 )
-from app.utils.ui_helpers import configure_page, hero, kpi_card, render_sidebar, status_badge
+from app.utils.ui_helpers import (
+    card_block,
+    configure_page,
+    hero,
+    info_chip,
+    kpi_card,
+    render_sidebar,
+    section_header,
+    status_badge,
+)
 
 
 configure_page(f"{APP_NAME} - Dashboard")
@@ -60,7 +69,7 @@ def _render_manifest_panel(
     compatibility: dict[str, list[str]],
 ) -> None:
     """Render a stable manifest preview without relying on heavy JSON widgets."""
-    st.markdown("### Manifeste & regles")
+    section_header("Manifeste & regles", "Base documentaire de comparaison")
     if not manifest:
         st.warning("Aucun manifeste de demonstration disponible dans le projet.")
         return
@@ -135,7 +144,13 @@ def main() -> None:
     render_sidebar()
     hero(
         "Inspection Live",
-        "Chargez une image ou prenez une photo pour lancer une analyse visuelle assistee par IA.",
+        "Capturez une preuve visuelle, comparez la realite au manifeste et produisez un dossier d'inspection traceable.",
+    )
+    st.markdown(
+        """
+        <div class="gc-shell">
+        """,
+        unsafe_allow_html=True,
     )
 
     if "analysis_payload" not in st.session_state:
@@ -189,7 +204,11 @@ def main() -> None:
 
     input_col, manifest_col = st.columns([1.1, 0.9])
     with input_col:
-        st.markdown("### Image d'inspection")
+        section_header("Acquisition de la preuve", "Image terrain ou capture camera")
+        card_block(
+            "Source d'image",
+            "Chargez une image JPG/PNG ou utilisez la camera pour lancer une inspection visuelle.",
+        )
         if source_mode == "Fichier image":
             uploaded_file = st.file_uploader(
                 "Importer une image",
@@ -216,8 +235,14 @@ def main() -> None:
 
         if selected_image is None:
             st.info("Aucune image selectionnee. Importez un fichier ou utilisez la camera.")
+        else:
+            st.markdown(
+                info_chip(f"Source: {source_mode}") + info_chip(f"Image: {selected_name}"),
+                unsafe_allow_html=True,
+            )
 
     with manifest_col:
+        section_header("Configuration de reference", "Manifeste charge et compatibilite modele")
         uploaded_manifest = st.file_uploader(
             "Importer un manifeste CSV ou JSON",
             type=["csv", "json"],
@@ -240,8 +265,18 @@ def main() -> None:
             st.error(f"Manifeste invalide: {manifest_error}")
         _render_manifest_panel(manifest, compatibility)
 
-    action_disabled = selected_image is None
-    if st.button("Lancer l'analyse IA", type="primary", disabled=action_disabled):
+    section_header("Execution de l'inspection", "Pipeline IA, audit et reporting")
+    action_col, note_col = st.columns([0.35, 0.65])
+    with action_col:
+        action_disabled = selected_image is None
+        launch_analysis = st.button("Lancer l'analyse IA", type="primary", disabled=action_disabled)
+    with note_col:
+        card_block(
+            "Lecture operationnelle",
+            "Le moteur analyse l'image, filtre les detections faibles et suspend l'audit si la fiabilite n'est pas suffisante.",
+        )
+
+    if launch_analysis:
         try:
             with st.spinner("Analyse en cours..."):
                 analysis_payload = detector.predict(
@@ -272,16 +307,21 @@ def main() -> None:
 
     payload = st.session_state.analysis_payload
     if not payload:
+        st.markdown("</div>", unsafe_allow_html=True)
         return
 
-    st.markdown("### Resultat de l'inspection")
+    section_header("Resultat de l'inspection", "Preuve visuelle et synthese executive")
     original_col, annotated_col = st.columns(2)
     with original_col:
+        st.markdown('<div class="gc-image-frame">', unsafe_allow_html=True)
         st.markdown("**Image originale**")
         st.image(payload["original_image"], use_container_width=True)
+        st.markdown("</div>", unsafe_allow_html=True)
     with annotated_col:
+        st.markdown('<div class="gc-image-frame">', unsafe_allow_html=True)
         st.markdown("**Image annotee**")
         st.image(bgr_to_rgb(payload["annotated_image"]), use_container_width=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
     summary = payload["summary"]
     audit_results = payload["audit_results"]
@@ -323,6 +363,13 @@ def main() -> None:
     with kpi4:
         kpi_card("Statut audit", (audit_results or {}).get("status", "NON EVALUE"))
 
+    status_row = [
+        info_chip(f"Qualite: {summary.get('quality_flag', 'N/A')}"),
+        info_chip(f"Seuil confiance: {summary.get('confidence_threshold', confidence_threshold):.2f}"),
+        info_chip(f"Audit: {'active' if audit_results else 'suspendu / non evalue'}"),
+    ]
+    st.markdown("".join(status_row), unsafe_allow_html=True)
+
     classes_df = pd.DataFrame(
         [
             {"Classe": label, "Quantite": count}
@@ -333,13 +380,13 @@ def main() -> None:
 
     left_col, right_col = st.columns([0.9, 1.1])
     with left_col:
-        st.markdown("### Resume par classe")
+        section_header("Resume par classe")
         if classes_df.empty:
             st.info("Aucun objet detecte sur l'image.")
         else:
             st.dataframe(classes_df, use_container_width=True, hide_index=True)
     with right_col:
-        st.markdown("### Details des detections")
+        section_header("Details des detections")
         if detection_df.empty:
             st.info("Aucun detail disponible.")
         else:
@@ -351,7 +398,7 @@ def main() -> None:
             st.dataframe(pd.DataFrame(filtered_out), use_container_width=True, hide_index=True)
 
     if audit_results:
-        st.markdown("### Audit douanier")
+        section_header("Audit douanier", "Comparaison manifeste / realite detectee")
         st.markdown(status_badge(audit_results["status"]), unsafe_allow_html=True)
         st.write(f"Score de risque: **{audit_results['risk_score']} / 100**")
 
@@ -373,7 +420,8 @@ def main() -> None:
             else:
                 st.caption("Aucun element.")
 
-    if st.button("Valider l'inspection"):
+    section_header("Cloture & rapports", "Validation du dossier et export")
+    if st.button("Valider l'inspection et generer les rapports"):
         try:
             with st.spinner("Generation des rapports et enregistrement..."):
                 inspection_id, excel_path, pdf_path = _store_analysis(
@@ -393,7 +441,7 @@ def main() -> None:
 
     if st.session_state.latest_reports:
         report_info = st.session_state.latest_reports
-        st.markdown("### Rapports generes")
+        section_header("Rapports generes", "Exports exploitables pour revue et supervision")
         excel_path = Path(report_info["excel_path"])
         pdf_path = Path(report_info["pdf_path"])
         download_col1, download_col2 = st.columns(2)
@@ -413,6 +461,7 @@ def main() -> None:
                     file_name=pdf_path.name,
                     mime="application/pdf",
                 )
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 if __name__ == "__main__":
